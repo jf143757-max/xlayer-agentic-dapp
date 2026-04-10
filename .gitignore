@@ -29,3 +29,4 @@ Thumbs.db
 # Misc
 *.swp
 *.swo
+backend/data/runtime-data.json

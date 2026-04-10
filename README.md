@@ -87,11 +87,12 @@ DataCollector → AIAnalysis → SwapExecution
 |------|----------|------|
 | 链上数据 | `eth_getLogs` (X Layer RPC) | 巨鲸交易监控 |
 | 链上数据 | `eth_feeHistory` (X Layer RPC) | Gas 价格预测 |
-| 代币元数据 | `/api/v5/dex/aggregator/all-tokens` | 代币 symbol/name/logo |
-| 代币安全 | `/api/v5/dex/token/token-security-info` | 代币风险扫描 |
-| DEX 聚合 | `/api/v5/dex/aggregator/quote` | 交易报价 |
-| 钱包余额 | `/api/v5/wallet/asset/token-balances-by-address` | 资产查询 |
-| 交易历史 | `/api/v5/wallet/post-transaction/transactions-by-address` | 钱包交易记录 |
+| 代币元数据 | `/api/v6/dex/aggregator/all-tokens` | 代币 symbol/name/logo |
+| 代币安全 | `/api/v6/dex/token/token-security-info` | 代币风险扫描 |
+| DEX 聚合 | `/api/v6/dex/aggregator/quote` | 交易报价 |
+| DEX Swap | `/api/v6/dex/aggregator/swap` | 获取 swap calldata |
+| 钱包余额 | `/api/v6/wallet/asset/token-balances-by-address` | 资产查询 |
+| 交易历史 | `/api/v6/wallet/post-transaction/transactions-by-address` | 钱包交易记录 |
 
 ## 运作机制
 
@@ -262,6 +263,57 @@ X Layer 作为 OKX 自研的 zkEVM L2，提供低 Gas 费和快速确认，是�
 - [OKLink Explorer](https://www.oklink.com/x-layer)
 - [ethers.js v6](https://docs.ethers.org/v6)
 - [OpenZeppelin Contracts](https://docs.openzeppelin.com/contracts)
+
+## Demo 视频录制指南
+
+### 录制内容（建议 3-5 分钟）
+
+**Part 1 — 项目介绍（30秒）**
+> "我叫 XXX，这是一个 AI 驱动的链上交易 Agent，运行在 X Layer..."
+> 展示：项目架构图 + 核心功能列表
+
+**Part 2 — 核心功能演示（3分钟）**
+1. **Whale Monitor**: 展示实时大额转账列表，说明如何识别链上聪明钱
+2. **Token Discovery**: 展示新上线代币发现功能
+3. **AI Analysis**: 输入自然语言策略，如"ETH 低于 3000 就买入"，展示 AI 分析结果
+4. **Swap Execution**: 展示完整的 swap 执行流程（需配置 Web3 API Key）
+
+**Part 3 — 技术亮点（1分钟）**
+- 合约部署在 X Layer，展示了链上地址
+- OKX OnchainOS API v6 全链路集成
+- AI 决策 + 合约执行的全自动闭环
+
+**Part 4 — 评分维度对应（30秒）**
+| 评分维度 | 演示点 |
+|---------|--------|
+| OnchainOS 集成 | DEX Aggregator v6 API (Quote → Calldata → Swap) |
+| X Layer 生态 | 合约 + RPC + DEX Native |
+| AI 交互 | 自然语言 → AI 决策 → 自动执行 |
+| 产品完整度 | 监控 → 分析 → 执行 → 记录 全链路 |
+
+### 录制工具
+- **macOS**: QuickTime Player（`Cmd+Shift+5`）或 OBS Studio
+- **推荐**: OBS Studio（支持窗口录制+摄像头叠加）
+
+### 录制前检查清单
+- [ ] 后端服务运行中 (`npm run dev`)
+- [ ] 前端 Dashboard 可访问 (http://localhost:3000)
+- [ ] Wallet 余额已截图（有 OKB 支付 Gas）
+- [ ] GitHub repo 可公开访问
+- [ ] 合约地址已验证（OkLink Explorer）
+
+---
+
+## 参赛材料提交检查表
+
+- [x] README.md — 项目说明 + 快速开始
+- [x] SPEC.md — 完整技术规格
+- [x] GitHub 仓库 — 代码公开可访问
+- [x] 智能合约 — X Layer 测试网已部署
+- [ ] Demo 视频 — 录制中/待上传
+- [ ] Google Form 提交 — hackathon 截止前
+
+---
 
 ## License
 
