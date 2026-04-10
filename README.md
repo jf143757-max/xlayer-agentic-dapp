@@ -38,6 +38,25 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
+## Agent 角色说明
+
+本项目部署了以下 Agent，它们各自承担不同职责：
+
+| Agent | 角色 | 职责 |
+|-------|------|------|
+| **DataCollector Agent** | 数据采集 | 通过 X Layer RPC 监听 ERC20 Transfer 事件，采集巨鲸活动和新代币数据 |
+| **GasPrediction Agent** | Gas 预测 | 分析历史区块 feeHistory，预测未来 Gas 趋势 |
+| **AIAnalysis Agent** | AI 分析 | 调用 GPT-4o/DeepSeek 分析链上数据，生成交易建议 |
+| **SwapExecution Agent** | Swap 执行 | 在用户授权后，通过 OKX DEX Aggregator 执行代币交换 |
+| **StrategyManager Agent** | 策略管理 | 在合约层记录和管理用户的预设交易策略（DCA/止损/止盈等） |
+
+**协作流程**：
+```
+DataCollector → AIAnalysis → SwapExecution
+                  ↓
+            StrategyManager (合约层)
+```
+
 ## Agentic Wallet
 
 **链上身份钱包（X Layer 测试网）：**
@@ -105,6 +124,35 @@ X Layer RPC → eth_getLogs (Transfer事件) → 金额过滤 → 代币元数�
 
 ### X Layer 主网 (chainId: 196)
 > 待部署
+
+## API Key 配置说明
+
+本项目使用两套 OKX API：
+
+| API 类型 | 用途 | 获取方式 |
+|----------|------|----------|
+| **OKX Web3 API** (DEX) | Swap 执行、报价查询 | https://www.okx.com/web3/developer → 创建 Web3 类 API Key，勾选 "DEX Trade" 权限 |
+| **OKX Exchange API** | 钱包余额查询 | https://www.okx.com/settings/api |
+
+> ⚠️ **重要**: 现有的 OKX 交易所 API Key（用于 CEX 交易的）没有 DEX 权限，无法执行 swap。
+> Swap 功能需要在 OKX Web3 开发者门户申请专门的 Web3 类 API Key。
+
+**Swap 执行所需环境变量**:
+```bash
+# .env 中添加：
+OKX_API_KEY=<Web3类API Key>
+OKX_SECRET_KEY=<Web3类Secret>
+OKX_PASSPHRASE=<Web3类Passphrase>
+PRIVATE_KEY=<钱包私钥（测试用）>
+X_LAYER_RPC=https://rpc.xlayer.tech
+```
+
+## X Layer 网络配置
+
+| 环境 | ChainId (EVM) | OKX chainIndex | RPC |
+|------|---------------|----------------|-----|
+| 主网 | 196 | 195 | https://rpc.xlayer.tech |
+| 测试网 | 1952 | 待确认 | https://testrpc.xlayer.tech |
 
 ## 技术栈
 

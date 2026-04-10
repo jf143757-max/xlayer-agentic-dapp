@@ -21,6 +21,7 @@ const OnchainOSAPI = require('./api/onchainos');
 const WhaleMonitor = require('./services/whaleMonitor');
 const TokenDiscovery = require('./services/tokenDiscovery');
 const GasPredictor = require('./services/gasPredictor');
+const SwapExecutor = require('./services/swapExecutor');
 const AIAgent = require('./agent/aiAgent');
 const routes = require('./routes');
 const dataStore = require('./utils/dataStore');
@@ -201,11 +202,22 @@ async function initializeServices() {
   await tokenDiscovery.start();
   await gasPredictor.start();
 
+  // Swap Executor — 用于自动化 swap 执行
+  const swapExecutor = new SwapExecutor({
+    rpcUrl: process.env.X_LAYER_RPC || 'https://rpc.xlayer.tech',
+    privateKey: process.env.PRIVATE_KEY,
+    apiKey: process.env.OKX_API_KEY,
+    secretKey: process.env.OKX_SECRET_KEY,
+    passphrase: process.env.OKX_PASSPHRASE,
+    okLinkApiKey: process.env.OKLINK_API_KEY
+  });
+
   app.locals.whaleMonitor = whaleMonitor;
   app.locals.tokenDiscovery = tokenDiscovery;
   app.locals.gasPredictor = gasPredictor;
   app.locals.aiAgent = aiAgent;
   app.locals.onchainOS = onchainOS;
+  app.locals.swapExecutor = swapExecutor;
   app.locals.broadcast = broadcast;
   app.locals.dataStore = dataStore;
 

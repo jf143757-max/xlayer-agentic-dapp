@@ -613,14 +613,18 @@ class OnchainOSAPI {
   }
 
   // ─────────────────────────────────────────────
-  // DEX 聚合器（需要 OKX Web3 权限）
+  // OKX API v6 — DEX 聚合器（需要 OKX Web3 权限）
+  // chainIndex: OKX 内部链标识（X Layer = 195）
+  // chainId:   标准 EVM chainId（X Layer = 196）
   // ─────────────────────────────────────────────
+
+  // X Layer OKX chainIndex
+  static XLAYER_CHAIN_INDEX = '195';
 
   async getSupportedChains() {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/supported/chain',
-        { params: { chainId: '196' } }
+        '/api/v6/dex/aggregator/supported-chains'
       );
       return response.data;
     } catch (error) {
@@ -629,11 +633,11 @@ class OnchainOSAPI {
     }
   }
 
-  async getTokenList(chainId = '196') {
+  async getTokenList(chainIndex = '195') {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/all-tokens',
-        { params: { chainId } }
+        '/api/v6/dex/aggregator/tokens',
+        { params: { chainIndex } }
       );
       return response.data;
     } catch (error) {
@@ -642,11 +646,11 @@ class OnchainOSAPI {
     }
   }
 
-  async getLiquidity(chainId = '196') {
+  async getLiquidity(chainIndex = '195') {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/liquidity',
-        { params: { chainId } }
+        '/api/v6/dex/aggregator/liquidity',
+        { params: { chainIndex } }
       );
       return response.data;
     } catch (error) {
@@ -655,16 +659,18 @@ class OnchainOSAPI {
     }
   }
 
-  async getTokenPrice(tokenAddress, chainId = '196') {
+  async getTokenPrice(tokenAddress, chainIndex = '195') {
     try {
+      // 使用 USDT (0x1E4a5963aBFD975d8C9021Ce480b42188849D41d) 作为计价货币
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/quote',
+        '/api/v6/dex/aggregator/quote',
         {
           params: {
-            chainId,
+            chainIndex,
             fromTokenAddress: tokenAddress,
-            toTokenAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
-            amount: '1000000000000000000'
+            toTokenAddress: '0x1E4a5963aBFD975d8C9021Ce480b42188849D41d',
+            amount: '1000000000000000000', // 1 token
+            swapMode: 'exactIn'
           }
         }
       );
@@ -675,11 +681,11 @@ class OnchainOSAPI {
     }
   }
 
-  async scanToken(tokenAddress, chainId = '196') {
+  async scanToken(tokenAddress, chainIndex = '195') {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/token/token-security-info',
-        { params: { chainId, tokenContractAddress: tokenAddress } }
+        '/api/v6/dex/token/token-security-info',
+        { params: { chainIndex, tokenContractAddress: tokenAddress } }
       );
       return response.data;
     } catch (error) {
@@ -688,17 +694,21 @@ class OnchainOSAPI {
     }
   }
 
+  /**
+   * 获取 swap 报价（只读，不上链）
+   */
   async getSwapQuote(params) {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/quote',
+        '/api/v6/dex/aggregator/quote',
         {
           params: {
-            chainId: params.chainId || '196',
+            chainIndex: params.chainIndex || OnchainOSAPI.XLAYER_CHAIN_INDEX,
             fromTokenAddress: params.fromToken,
             toTokenAddress: params.toToken,
             amount: params.amount,
-            slippage: params.slippage || '0.5'
+            swapMode: params.swapMode || 'exactIn',
+            slippagePercent: params.slippage || '0.5'
           }
         }
       );
@@ -709,35 +719,40 @@ class OnchainOSAPI {
     }
   }
 
-  async executeSwap(params) {
+  /**
+   * 获取 swap calldata（不上链，需要外部签名 + broadcast）
+   * 返回 { tx: { data, to, from, gas, gasPrice, value, minReceiveAmount } }
+   */
+  async getSwapCalldata(params) {
     try {
       const response = await this.client.get(
-        '/api/v5/dex/aggregator/swap',
+        '/api/v6/dex/aggregator/swap',
         {
           params: {
-            chainId: params.chainId || '196',
+            chainIndex: params.chainIndex || OnchainOSAPI.XLAYER_CHAIN_INDEX,
             fromTokenAddress: params.fromToken,
             toTokenAddress: params.toToken,
             amount: params.amount,
-            slippage: params.slippage || '0.5',
+            swapMode: params.swapMode || 'exactIn',
+            slippagePercent: params.slippage || '0.5',
             userWalletAddress: params.userAddress
           }
         }
       );
       return response.data;
     } catch (error) {
-      console.error('Failed to execute swap:', error.message);
+      console.error('Failed to get swap calldata:', error.message);
       throw error;
     }
   }
 
-  async getWalletBalance(address, chainId = '196') {
+  async getWalletBalance(address, chainIndex = '195') {
     try {
       const response = await this.client.post(
         '/api/v5/wallet/asset/token-balances-by-address',
         {
           address,
-          chains: [{ chainIndex: chainId }],
+          chains: [{ chainIndex }],
           filter: '0'
         }
       );
@@ -748,8 +763,8 @@ class OnchainOSAPI {
     }
   }
 
-  async getHotTokens(chainId = '196') {
-    return this.getTokenList(chainId);
+  async getHotTokens(chainIndex = '195') {
+    return this.getTokenList(chainIndex);
   }
 
   async getTransactions(address, chainId = '196', page = 1, limit = 20) {

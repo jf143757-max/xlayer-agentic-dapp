@@ -290,7 +290,7 @@ router.get('/agent/commands', (req, res) => {
  */
 router.post('/agent/command', async (req, res) => {
   const aiAgent = req.app.locals.aiAgent;
-  const { whaleMonitor, tokenDiscovery, gasPredictor } = req.app.locals;
+  const { whaleMonitor, tokenDiscovery, gasPredictor, swapExecutor } = req.app.locals;
   const broadcast = req.app.locals.broadcast;
 
   if (!aiAgent) {
@@ -302,19 +302,53 @@ router.post('/agent/command', async (req, res) => {
     return res.status(400).json({ error: 'command is required' });
   }
 
+  // 从请求体获取 swap 参数（如有）
+  const swapParams = req.body.swapParams || null;
+
   try {
     const context = {
       whaleActivity: whaleMonitor ? whaleMonitor.getRecentActivity(10) : [],
       newTokens: tokenDiscovery ? tokenDiscovery.getRecentTokens(10) : [],
       gasTrend: gasPredictor ? gasPredictor.getCurrentTrend() : null,
-      analysis: aiAgent.getAnalysisHistory(1)[0]?.analysis || null
+      analysis: aiAgent.getAnalysisHistory(1)[0]?.analysis || null,
+      swapWalletConfigured: !!swapExecutor?.getWalletAddress()
     };
 
     const response = await aiAgent.handleCommand(command, context);
+
+    // ── 自动执行检查 ──
+    // 当 AI 判定应该执行，且用户传入了 swap 参数时，执行 swap
+    let executionResult = null;
+    if (
+      response.shouldExecute &&
+      response.intent === 'execution_request' &&
+      swapParams &&
+      swapExecutor
+    ) {
+      const walletAddr = swapExecutor.getWalletAddress();
+      if (walletAddr) {
+        try {
+          logger.info('AI triggered swap execution', { swapParams });
+          executionResult = await swapExecutor.executeSwap(swapParams);
+          response.reply += `\n\n[Agent] Swap 已执行: ${executionResult.txHash}`;
+          if (typeof broadcast === 'function') {
+            broadcast({ type: 'swap_executed', data: executionResult });
+          }
+        } catch (execErr) {
+          logger.error('Swap execution failed in agent', { error: execErr.message });
+          response.reply += `\n\n[Agent] Swap 执行失败: ${execErr.message}`;
+          response.shouldExecute = false;
+        }
+      } else {
+        response.reply += '\n\n[Agent] 钱包未配置（.env 中 PRIVATE_KEY 未设置），无法执行 swap。';
+      }
+    }
+
     const record = {
       timestamp: new Date().toISOString(),
       command,
-      response
+      response,
+      execution: executionResult
     };
 
     dataStore.recordCommand(record);
@@ -404,7 +438,7 @@ router.get('/token/:address', async (req, res) => {
  * @openapi
  * /swap/quote:
  *   get:
- *     summary: 获取 Swap 报价
+ *     summary: 获取 Swap 报价（只读，不上链）
  *     parameters:
  *       - in: query
  *         name: fromToken
@@ -434,9 +468,9 @@ router.get('/token/:address', async (req, res) => {
  */
 router.get('/swap/quote', async (req, res) => {
   try {
-    const onchainOS = req.app.locals.onchainOS;
-    if (!onchainOS) {
-      return res.status(503).json({ error: 'OnchainOS not initialized' });
+    const swapExecutor = req.app.locals.swapExecutor;
+    if (!swapExecutor) {
+      return res.status(503).json({ error: 'SwapExecutor not initialized' });
     }
     const { fromToken, toToken, amount, slippage } = req.query;
     if (!fromToken || !toToken || !amount) {
@@ -444,11 +478,119 @@ router.get('/swap/quote', async (req, res) => {
         error: 'Missing required parameters: fromToken, toToken, amount'
       });
     }
-    const quote = await onchainOS.getSwapQuote({ fromToken, toToken, amount, slippage: slippage || '0.5' });
-    res.json(quote);
+    const quote = await swapExecutor.getQuote({ fromToken, toToken, amount, slippage: slippage || '0.5' });
+    res.json({ success: true, data: quote });
   } catch (error) {
+    logger.error('Swap quote failed', { error: error.message });
     res.status(500).json({ error: error.message });
   }
+});
+
+/**
+ * @openapi
+ * /swap/execute:
+ *   post:
+ *     summary: 执行 Swap（需钱包已配置 PRIVATE_KEY）
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [fromToken, toToken, amount]
+ *             properties:
+ *               fromToken:
+ *                 type: string
+ *                 description: 源代币地址
+ *               toToken:
+ *                 type: string
+ *                 description: 目标代币地址
+ *               amount:
+ *                 type: string
+ *                 description: 源代币数量（raw，无精度）
+ *               slippage:
+ *                 type: string
+ *                 default: "0.5"
+ *     responses:
+ *       200:
+ *         description: Swap 执行结果
+ *       400:
+ *         description: 缺少参数或钱包未配置
+ */
+router.post('/swap/execute', async (req, res) => {
+  try {
+    const swapExecutor = req.app.locals.swapExecutor;
+    if (!swapExecutor) {
+      return res.status(503).json({ error: 'SwapExecutor not initialized' });
+    }
+    const { fromToken, toToken, amount, slippage } = req.body;
+    if (!fromToken || !toToken || !amount) {
+      return res.status(400).json({
+        error: 'Missing required parameters: fromToken, toToken, amount'
+      });
+    }
+
+    const address = swapExecutor.getWalletAddress();
+    if (!address) {
+      return res.status(400).json({
+        error: 'WALLET_NOT_CONFIGURED: 请在 .env 中配置 PRIVATE_KEY 以启用自动 swap 执行。',
+        hint: '注意：私钥仅用于测试环境，勿在生产环境暴露！'
+      });
+    }
+
+    logger.info('Swap execution requested', { fromToken, toToken, amount, address });
+
+    const result = await swapExecutor.executeSwap({
+      fromToken,
+      toToken,
+      amount,
+      slippage: slippage || '0.5'
+    });
+
+    // 广播给所有 WebSocket 客户端
+    const broadcast = req.app.locals.broadcast;
+    if (typeof broadcast === 'function') {
+      broadcast({ type: 'swap_executed', data: result });
+    }
+
+    // 记录到 dataStore
+    dataStore.recordSwap(result);
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    logger.error('Swap execution failed', { error: error.message });
+    res.status(500).json({ error: error.message, code: error.message.split(':')[0] || 'UNKNOWN' });
+  }
+});
+
+/**
+ * @openapi
+ * /swap/wallet:
+ *   get:
+ *     summary: 获取 Swap 钱包状态
+ *     responses:
+ *       200:
+ *         description: 钱包配置状态
+ */
+router.get('/swap/wallet', async (req, res) => {
+  const swapExecutor = req.app.locals.swapExecutor;
+  if (!swapExecutor) {
+    return res.status(503).json({ error: 'SwapExecutor not initialized' });
+  }
+  const address = swapExecutor.getWalletAddress();
+  let balance = null;
+  if (address) {
+    try {
+      balance = await swapExecutor.getBalance();
+    } catch (_) {}
+  }
+  res.json({
+    configured: !!address,
+    walletAddress: address,
+    balance,
+    chain: 'X Layer (chainId: 196)',
+    note: address ? '钱包已配置，可执行自动 swap' : '钱包未配置（.env 中 PRIVATE_KEY 未设置），无法执行 swap'
+  });
 });
 
 /**

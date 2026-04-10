@@ -10,7 +10,8 @@ const DEFAULT_STATE = {
   gasHistory: [],
   gasPredictions: [],
   aiAnalyses: [],
-  agentCommands: []
+  agentCommands: [],
+  swaps: []
 };
 
 class DataStore {
@@ -39,7 +40,8 @@ class DataStore {
         gasHistory: Array.isArray(parsed.gasHistory) ? parsed.gasHistory : [],
         gasPredictions: Array.isArray(parsed.gasPredictions) ? parsed.gasPredictions : [],
         aiAnalyses: Array.isArray(parsed.aiAnalyses) ? parsed.aiAnalyses : [],
-        agentCommands: Array.isArray(parsed.agentCommands) ? parsed.agentCommands : []
+        agentCommands: Array.isArray(parsed.agentCommands) ? parsed.agentCommands : [],
+        swaps: Array.isArray(parsed.swaps) ? parsed.swaps : []
       };
     } catch {
       return { ...DEFAULT_STATE };
@@ -87,6 +89,14 @@ class DataStore {
 
   recordCommand(record) {
     return this.append('agentCommands', record, 300);
+  }
+
+  recordSwap(result) {
+    const entry = {
+      ...result,
+      timestamp: new Date().toISOString()
+    };
+    return this.append('swaps', entry, 100);
   }
 }
 
