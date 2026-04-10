@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Backend (Node.js API + WebSocket)",
+      "runtimeExecutable": "/Users/allisonw/.workbuddy/binaries/node/versions/22.12.0/bin/node",
+      "runtimeArgs": ["src/index.js"],
+      "cwd": "/Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/backend",
+      "port": 3001
+    },
+    {
+      "name": "Frontend (React)",
+      "runtimeExecutable": "/Users/allisonw/.workbuddy/binaries/node/versions/22.12.0/bin/node",
+      "runtimeArgs": ["node_modules/react-scripts/bin/react-scripts.js", "start"],
+      "cwd": "/Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/frontend",
+      "port": 3000
+    }
+  ]
+}

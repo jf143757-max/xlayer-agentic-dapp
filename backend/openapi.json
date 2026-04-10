@@ -1,0 +1,335 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "X Layer Agentic DApp API",
+    "version": "1.0.0",
+    "description": "AI 驱动的链上数据分析平台 — 提供巨鲸监控、新币发现、Gas 预测和 AI 分析能力"
+  },
+  "servers": [
+    { "url": "http://localhost:3001/api", "description": "本地开发服务器" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "值为 .env 中的 CONFIG_AUTH_TOKEN"
+      }
+    },
+    "schemas": {
+      "WhaleAlert": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["MEGA_WHALE", "LARGE_WHALE", "WHALE", "LARGE_TRANSFER", "EXCHANGE_DEPOSIT", "EXCHANGE_WITHDRAWAL"] },
+          "txHash": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "amount": { "type": "string" },
+          "token": { "type": "string" },
+          "valueUSD": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "chain": { "type": "string" }
+        }
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "name": { "type": "string" },
+          "symbol": { "type": "string" },
+          "riskScore": { "type": "number" },
+          "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+          "isPotentialGem": { "type": "boolean" },
+          "warnings": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "AIAnalysis": {
+        "type": "object",
+        "properties": {
+          "summary": { "type": "string" },
+          "alerts": { "type": "array", "items": { "type": "string" } },
+          "recommendations": { "type": "array", "items": { "type": "string" } },
+          "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+          "isFallback": { "type": "boolean" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "健康检查",
+        "tags": ["系统"],
+        "responses": {
+          "200": {
+            "description": "服务正常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "timestamp": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "summary": "获取当前配置（脱敏）",
+        "tags": ["配置"],
+        "responses": {
+          "200": {
+            "description": "脱敏配置项",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "OKX_API_KEY": { "type": "string" },
+                    "OKX_SECRET_KEY": { "type": "string" },
+                    "OKX_PASSPHRASE": { "type": "string" },
+                    "OPENAI_API_KEY": { "type": "string" },
+                    "OKLINK_API_KEY": { "type": "string" },
+                    "OPENAI_MODEL": { "type": "string" },
+                    "WHALE_THRESHOLD": { "type": "string" },
+                    "POLLING_INTERVAL": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "更新配置（需要认证）",
+        "tags": ["配置"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "OKX_API_KEY": { "type": "string" },
+                  "OKX_SECRET_KEY": { "type": "string" },
+                  "OKX_PASSPHRASE": { "type": "string" },
+                  "OPENAI_API_KEY": { "type": "string" },
+                  "OKLINK_API_KEY": { "type": "string" },
+                  "OPENAI_MODEL": { "type": "string" },
+                  "WHALE_THRESHOLD": { "type": "string" },
+                  "POLLING_INTERVAL": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "保存成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "updated": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "未授权", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/whale-activity": {
+      "get": {
+        "summary": "获取巨鲸活动",
+        "tags": ["监控"],
+        "parameters": [
+          { "in": "query", "name": "limit", "schema": { "type": "integer", "default": 20 }, "description": "返回记录数上限" }
+        ],
+        "responses": {
+          "200": {
+            "description": "巨鲸活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/WhaleAlert" } },
+                    "stats": { "type": "object" },
+                    "timestamp": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/new-tokens": {
+      "get": {
+        "summary": "获取新发现代币",
+        "tags": ["监控"],
+        "parameters": [
+          { "in": "query", "name": "limit", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "新代币列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Token" } },
+                    "potentialGems": { "type": "array", "items": { "$ref": "#/components/schemas/Token" } },
+                    "stats": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gas-prediction": {
+      "get": {
+        "summary": "获取 Gas 预测",
+        "tags": ["Gas"],
+        "parameters": [
+          { "in": "query", "name": "historyLimit", "schema": { "type": "integer", "default": 50 } },
+          { "in": "query", "name": "predictionLimit", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gas 趋势和预测",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current": { "type": "object" },
+                    "history": { "type": "array" },
+                    "predictions": { "type": "array" },
+                    "stats": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-analysis": {
+      "get": {
+        "summary": "获取 AI 分析历史",
+        "tags": ["AI"],
+        "parameters": [
+          { "in": "query", "name": "limit", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "AI 分析记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "history": { "type": "array", "items": { "$ref": "#/components/schemas/AIAnalysis" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/translate": {
+      "post": {
+        "summary": "将文本翻译为中文",
+        "tags": ["AI"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["texts"],
+                "properties": {
+                  "texts": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "翻译结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "translated": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "summary": "综合仪表盘数据",
+        "tags": ["系统"],
+        "responses": {
+          "200": {
+            "description": "所有服务聚合数据"
+          }
+        }
+      }
+    },
+    "/token/{address}": {
+      "get": {
+        "summary": "代币详情（价格 + 安全扫描）",
+        "tags": ["代币"],
+        "parameters": [
+          { "in": "path", "name": "address", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "代币价格和安全信息" }
+        }
+      }
+    },
+    "/swap/quote": {
+      "get": {
+        "summary": "获取 Swap 报价",
+        "tags": ["DEX"],
+        "parameters": [
+          { "in": "query", "name": "fromToken", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "toToken", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "amount", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "slippage", "schema": { "type": "string", "default": "0.5" } }
+        ],
+        "responses": {
+          "200": { "description": "Swap 报价数据" },
+          "400": { "description": "缺少必要参数", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  }
+}

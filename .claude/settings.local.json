@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc -l /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/backend/src/**/*.js /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/frontend/src/**/*.js)",
+      "Bash(grep -r \"TODO\\\\|FIXME\\\\|HACK\\\\|BUG\\\\|XXX\" /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp --include=*.js --include=*.sol)",
+      "Bash(grep -n \"unhandled\\\\|uncaught\\\\|error\\\\|Error\" /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/backend/src/services/*.js)",
+      "Bash(grep -n \"Math\\\\.random\\\\|Math\\\\.floor\\\\|BigInt\\\\|parseInt\\\\|parseFloat\" /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/backend/src/services/*.js)",
+      "Bash(lsof -i :3001 -sTCP:LISTEN)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(echo $PATH)",
+      "Read(//usr/local/bin/**)",
+      "Bash(lsof -i :3000 -sTCP:LISTEN)",
+      "Bash(chmod +x /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/start.sh /Users/allisonw/WorkBuddy/okx-hackathon/xlayer-agentic-dapp/stop.sh)"
+    ]
+  }
+}
