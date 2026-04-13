@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 
 const WebSocketContext = createContext(null);
 
@@ -96,13 +96,15 @@ export const WebSocketProvider = ({ children }) => {
     }
   }, []);
 
-  const value = {
+  // useMemo: prevent new object reference every render → avoids cascading re-renders
+  // of all context consumers (Layout, Dashboard, Swap, etc.) on every WS state change
+  const value = useMemo(() => ({
     isConnected,
     messages,
     lastMessage,
     sendMessage,
     retryCount
-  };
+  }), [isConnected, messages, lastMessage, sendMessage, retryCount]);
 
   return (
     <WebSocketContext.Provider value={value}>

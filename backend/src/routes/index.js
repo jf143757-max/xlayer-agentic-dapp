@@ -44,12 +44,14 @@ function readEnv() {
 function writeEnvKey(key, value) {
   // 防止键名注入
   if (!/^[A-Z0-9_]+$/.test(key)) throw new Error(`Invalid key name: ${key}`);
+  // 防止值中包含换行符注入额外的键；引号内的等号是安全的
+  const sanitized = String(value).replace(/[\r\n]/g, '');
   let content = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
   const regex = new RegExp(`^(${key}=).*$`, 'm');
   if (regex.test(content)) {
-    content = content.replace(regex, `$1${value}`);
+    content = content.replace(regex, `$1${sanitized}`);
   } else {
-    content += `\n${key}=${value}`;
+    content += `\n${key}=${sanitized}`;
   }
   fs.writeFileSync(ENV_PATH, content, 'utf8');
 }
@@ -584,12 +586,14 @@ router.get('/swap/wallet', async (req, res) => {
       balance = await swapExecutor.getBalance();
     } catch (_) {}
   }
+  const chainId = swapExecutor.txChainId || 196;
+  const chainName = chainId === 1952 ? 'X Layer Testnet' : 'X Layer Mainnet';
   res.json({
     configured: !!address,
     walletAddress: address,
     balance,
-    chain: 'X Layer (chainId: 196)',
-    note: address ? '钱包已配置，可执行自动 swap' : '钱包未配置（.env 中 PRIVATE_KEY 未设置），无法执行 swap'
+    chain: `${chainName} (chainId: ${chainId})`,
+    note: address ? '钱包已配置，可执行 swap' : '钱包未配置（.env 中 PRIVATE_KEY 未设置），无法执行 swap'
   });
 });
 

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 
 const LanguageContext = createContext();
 
@@ -135,6 +135,67 @@ export const translations = {
     // Settings (kept mostly zh, just for completeness)
     settingsTitle: '设置',
     settingsSubtitle: '配置应用参数和 API 密钥',
+
+    // Swap
+    swap: 'Swap',
+    swapSubtitle: '在 X Layer 上兑换代币',
+    swapNav: 'Swap 交易',
+    from: '从',
+    to: '到',
+    balance: '余额',
+    max: 'MAX',
+    route: '路由',
+    priceImpact: '价格影响',
+    estimatedGas: '预估 Gas',
+    slippage: '滑点',
+    swapNow: '立即 Swap',
+    swapSuccess: 'Swap 已提交！',
+    swapFailed: 'Swap 失败',
+    swapDisclaimer: '由 OKX DEX 聚合器提供支持。报价为估算值，执行时可能变动。',
+    networkLabel: '网络：X Layer 测试网',
+    honeypotWarning: '蜜罐风险 — 不安全',
+    networkError: '网络错误',
+    executing: '执行中...',
+    fetchingQuote: '获取报价中...',
+    enterAmount: '输入金额',
+
+    // OKX Skill 新增翻译
+    kolSignals: '聪明钱信号',
+    kolSignalsSubtitle: '聪明钱交易动态',
+    smartMoneySignals: '聪明钱信号',
+    whaleSignals: '大户信号',
+    signalBuy: '买入信号',
+    signalAlert: '信号提醒',
+    noSignals: '暂无信号数据',
+    memeTrenches: 'Meme 打狗',
+    devReputation: '开发者信誉',
+    bundleAnalysis: '捆绑分析',
+    rugRisk: 'Rug 风险',
+    bundleHold: '捆绑持仓',
+    devHistory: '开发者历史',
+    similarTokens: '相似代币',
+    apedWallets: '同车地址',
+    bondingProgress: 'Bonding 进度',
+    hotTokens: '热门代币',
+    trending: 'Trending 榜',
+    tokenSecurity: '代币安全',
+    scanToken: '扫描代币',
+    safe: '安全',
+    unsafe: '不安全',
+    unknownRisk: '风险未知',
+    tokenRiskScan: '代币风险扫描',
+    riskLow: '低风险',
+    riskMedium: '中风险',
+    riskHigh: '高风险',
+    riskUnknown: '未知',
+    portfolio: '钱包画像',
+    realizedPnL: '已实现 PnL',
+    unrealizedPnL: '未实现 PnL',
+    winRate: '胜率',
+    topTokens: 'Top 代币',
+    leaderboard: '牛人榜',
+    pnlRanking: 'PnL 排行',
+    volumeRanking: '交易量排行',
   },
   en: {
     // Layout
@@ -268,14 +329,78 @@ export const translations = {
     // Settings
     settingsTitle: 'Settings',
     settingsSubtitle: 'Configure app parameters and API keys',
-  }
+
+    // Swap
+    swap: 'Swap',
+    swapSubtitle: 'Exchange tokens on X Layer',
+    swapNav: 'Swap',
+    from: 'From',
+    to: 'To',
+    balance: 'Balance',
+    max: 'MAX',
+    route: 'Route',
+    priceImpact: 'Price Impact',
+    estimatedGas: 'Est. Gas',
+    slippage: 'Slippage',
+    swapNow: 'Swap Now',
+    swapSuccess: 'Swap submitted!',
+    swapFailed: 'Swap failed',
+    swapDisclaimer: 'Powered by OKX DEX Aggregator. Quotes are estimates and may vary at execution.',
+    networkLabel: 'Network: X Layer Testnet',
+    honeypotWarning: 'Honeypot — Unsafe',
+    networkError: 'Network error',
+    executing: 'Executing...',
+    fetchingQuote: 'Fetching quote...',
+    enterAmount: 'Enter amount',
+
+    // OKX Skill new translations
+    kolSignals: 'Smart Money Signals',
+    kolSignalsSubtitle: 'Smart Money Activity',
+    smartMoneySignals: 'Smart Money Signals',
+    whaleSignals: 'Whale Signals',
+    signalBuy: 'Buy Signal',
+    signalAlert: 'Signal Alert',
+    noSignals: 'No signal data',
+    memeTrenches: 'Meme Trenches',
+    devReputation: 'Dev Reputation',
+    bundleAnalysis: 'Bundle Analysis',
+    rugRisk: 'Rug Risk',
+    bundleHold: 'Bundle Hold %',
+    devHistory: 'Dev Launch History',
+    similarTokens: 'Similar Tokens',
+    apedWallets: 'Same-Car Wallets',
+    bondingProgress: 'Bonding Progress',
+    hotTokens: 'Hot Tokens',
+    trending: 'Trending',
+    tokenSecurity: 'Token Security',
+    scanToken: 'Scan Token',
+    safe: 'Safe',
+    unsafe: 'Unsafe',
+    unknownRisk: 'Unknown Risk',
+    tokenRiskScan: 'Token Risk Scan',
+    riskLow: 'Low Risk',
+    riskMedium: 'Medium Risk',
+    riskHigh: 'High Risk',
+    riskUnknown: 'Unknown',
+    portfolio: 'Portfolio',
+    realizedPnL: 'Realized PnL',
+    unrealizedPnL: 'Unrealized PnL',
+    winRate: 'Win Rate',
+    topTokens: 'Top Tokens',
+    leaderboard: 'Leaderboard',
+    pnlRanking: 'PnL Ranking',
+    volumeRanking: 'Volume Ranking',
+  },
 };
 
 export const LanguageProvider = ({ children }) => {
   const [lang, setLang] = useState('zh');
   const t = translations[lang];
+  // useMemo: prevent new object reference every render → avoids cascading re-renders
+  // of all context consumers (Layout, Dashboard, WhaleMonitor, Swap, etc.)
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, t]);
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   );

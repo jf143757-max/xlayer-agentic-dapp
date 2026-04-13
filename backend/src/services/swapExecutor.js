@@ -26,6 +26,8 @@ class SwapExecutor {
     this.apiKey = config.apiKey || process.env.OKX_API_KEY;
     this.secretKey = config.secretKey || process.env.OKX_SECRET_KEY;
     this.passphrase = config.passphrase || process.env.OKX_PASSPHRASE;
+    // TX broadcast chainId — must match the RPC (mainnet=196, testnet=1952)
+    this.txChainId = parseInt(config.chainId || process.env.X_LAYER_CHAIN_ID || '196', 10);
 
     this.provider = null;
     this.wallet = null;
@@ -34,7 +36,11 @@ class SwapExecutor {
     if (this.privateKey && this.privateKey.startsWith('0x') && this.privateKey.length === 66) {
       this.provider = new ethers.JsonRpcProvider(this.rpcUrl);
       this.wallet = new ethers.Wallet(this.privateKey, this.provider);
-      logger.info('SwapExecutor: wallet initialized', { address: this.wallet.address });
+      logger.info('SwapExecutor: wallet initialized', {
+        address: this.wallet.address,
+        rpc: this.rpcUrl,
+        txChainId: this.txChainId
+      });
     }
   }
 
@@ -189,7 +195,7 @@ class SwapExecutor {
       value: BigInt(value || '0'),
       gasLimit: BigInt(gas || '500000'),
       gasPrice: BigInt(gasPrice || (await this.provider.getFeeData()).gasPrice || '1000000000'),
-      chainId: 196 // X Layer mainnet
+      chainId: this.txChainId
     };
 
     logger.info('Sending swap transaction', { router, gasLimit: txRequest.gasLimit });

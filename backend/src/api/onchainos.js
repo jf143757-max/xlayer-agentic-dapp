@@ -10,6 +10,9 @@
 
 const axios = require('axios');
 const crypto = require('crypto');
+const { exec } = require('child_process');
+const { promisify } = require('util');
+const execAsync = promisify(exec);
 
 class OnchainOSAPI {
   constructor(config) {
@@ -30,6 +33,11 @@ class OnchainOSAPI {
     this.chainTokenListCache = null;
     this.chainTokenListCacheTs = 0;
     this.chainTokenListCacheTTL = 30 * 60 * 1000;
+
+    // OKX OnchainOS CLI — 权威的 X Layer 代币元数据来源
+    this.onchainOSBin = process.env.ONCHAINOS_BIN || config.onchainOSBin || '/usr/local/bin/onchainos';
+    this.okxSkillInflight = new Map(); // address -> Promise，防止并发重复 spawn
+    this.okxSkillQueue = Promise.resolve(); // 串行化 CLI 调用，避免首次启动 spawn 风暴
 
     // 请求拦截器：按 OKX 签名规范添加鉴权头
     this.client.interceptors.request.use((cfg) => {
@@ -122,6 +130,19 @@ class OnchainOSAPI {
       symbol: 'ERC20',
       decimals: 18
     };
+
+    // 最优先：OKX OnchainOS Skill — 返回 OKLink CDN 的权威 logo 和真实 name/symbol
+    const skillMeta = await this._findMetadataFromOKXSkill(address).catch(() => null);
+    if (skillMeta && skillMeta.symbol && skillMeta.logoUrl) {
+      const value = {
+        name: (skillMeta.name || fallback.name).slice(0, 48),
+        symbol: (skillMeta.symbol || fallback.symbol).slice(0, 16),
+        decimals: Number.isFinite(skillMeta.decimals) ? skillMeta.decimals : fallback.decimals,
+        logoUrl: skillMeta.logoUrl || null
+      };
+      this.tokenMetaCache.set(address, { ts: now, value });
+      return value;
+    }
 
     // 先尝试链上 token list（通常包含 symbol/name/logo）
     const listMeta = await this._findMetadataFromTokenList(address).catch(() => null);
@@ -300,6 +321,77 @@ class OnchainOSAPI {
     } catch (_) {
       return null;
     }
+  }
+
+  /**
+   * 通过 OKX OnchainOS Skill CLI (`token search`) 查询代币元数据
+   * 返回 OKLink CDN logo + 真实 tokenName/tokenSymbol，是 X Layer 上最权威的来源
+   */
+  async _findMetadataFromOKXSkill(address) {
+    if (!this.apiKey || !this.secretKey || !this.passphrase) return null;
+
+    // 并发去重：同一地址只 spawn 一次 CLI
+    if (this.okxSkillInflight.has(address)) {
+      return this.okxSkillInflight.get(address);
+    }
+
+    // 串行化 CLI 调用：每次只 spawn 一个 onchainos 进程
+    const runCli = () => execAsync(
+      `${this.onchainOSBin} token search --query ${address} --chains 196`,
+      { timeout: 15000, maxBuffer: 4 * 1024 * 1024, env: process.env }
+    );
+    const queued = this.okxSkillQueue.then(runCli, runCli);
+    // 无论成功失败，推进队列（吞掉错误避免断链）
+    this.okxSkillQueue = queued.catch(() => null);
+
+    const task = (async () => {
+      try {
+        const { stdout } = await queued;
+        const raw = (stdout || '').trim();
+        if (!raw) return null;
+
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch (_) {
+          const match = raw.match(/\{[\s\S]*\}/);
+          if (!match) return null;
+          parsed = JSON.parse(match[0]);
+        }
+
+        // Skill 返回结构可能是 {data: [...]}、{data: {tokens: [...]}} 或直接数组
+        const candidates = [];
+        const push = x => { if (x && typeof x === 'object') candidates.push(x); };
+        const walk = x => {
+          if (!x) return;
+          if (Array.isArray(x)) { x.forEach(walk); return; }
+          if (typeof x !== 'object') return;
+          if (x.tokenContractAddress || x.tokenLogoUrl || x.tokenSymbol) push(x);
+          for (const k of Object.keys(x)) {
+            if (Array.isArray(x[k]) || (typeof x[k] === 'object' && x[k])) walk(x[k]);
+          }
+        };
+        walk(parsed);
+
+        const target = String(address).toLowerCase();
+        const found = candidates.find(c => String(c.tokenContractAddress || '').toLowerCase() === target)
+          || candidates[0];
+        if (!found) return null;
+
+        const decimalRaw = found.decimals ?? found.decimal;
+        return {
+          name: found.tokenName || found.name || null,
+          symbol: found.tokenSymbol || found.symbol || null,
+          decimals: decimalRaw !== undefined ? parseInt(decimalRaw, 10) : undefined,
+          logoUrl: found.tokenLogoUrl || found.logoUrl || null
+        };
+      } catch (_) {
+        return null;
+      } finally {
+        this.okxSkillInflight.delete(address);
+      }
+    })();
+
+    this.okxSkillInflight.set(address, task);
+    return task;
   }
 
   async getTokenMetadata(address) {
@@ -618,8 +710,10 @@ class OnchainOSAPI {
   // chainId:   标准 EVM chainId（X Layer = 196）
   // ─────────────────────────────────────────────
 
-  // X Layer OKX chainIndex
-  static XLAYER_CHAIN_INDEX = '195';
+  // X Layer OKX DEX API chainIndex = 196 (EVM chainId 也是 196)
+  static XLAYER_CHAIN_INDEX = '196';
+  // X Layer USDT 地址
+  static XLAYER_USDT = '0x779ded0c9e1022225f8e0630b35a9b54be713736';
 
   async getSupportedChains() {
     try {
@@ -659,16 +753,16 @@ class OnchainOSAPI {
     }
   }
 
-  async getTokenPrice(tokenAddress, chainIndex = '195') {
+  async getTokenPrice(tokenAddress, chainIndex = '196') {
     try {
-      // 使用 USDT (0x1E4a5963aBFD975d8C9021Ce480b42188849D41d) 作为计价货币
+      // 使用 USDT 作为计价货币
       const response = await this.client.get(
         '/api/v6/dex/aggregator/quote',
         {
           params: {
             chainIndex,
             fromTokenAddress: tokenAddress,
-            toTokenAddress: '0x1E4a5963aBFD975d8C9021Ce480b42188849D41d',
+            toTokenAddress: OnchainOSAPI.XLAYER_USDT,
             amount: '1000000000000000000', // 1 token
             swapMode: 'exactIn'
           }
@@ -681,7 +775,7 @@ class OnchainOSAPI {
     }
   }
 
-  async scanToken(tokenAddress, chainIndex = '195') {
+  async scanToken(tokenAddress, chainIndex = '196') {
     try {
       const response = await this.client.get(
         '/api/v6/dex/token/token-security-info',

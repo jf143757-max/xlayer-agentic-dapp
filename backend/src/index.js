@@ -24,6 +24,7 @@ const GasPredictor = require('./services/gasPredictor');
 const SwapExecutor = require('./services/swapExecutor');
 const AIAgent = require('./agent/aiAgent');
 const routes = require('./routes');
+const agenticRoutes = require('./routes/agentic');
 const dataStore = require('./utils/dataStore');
 
 // 全局错误处理 - 防止未捕获异常导致进程崩溃
@@ -54,6 +55,7 @@ app.use(express.json());
 
 // API 路由
 app.use('/api', routes);
+app.use('/api/agentic', agenticRoutes);
 
 // 健康检查
 app.get('/health', (req, res) => {
@@ -198,9 +200,26 @@ async function initializeServices() {
 
   hydrateFromStore();
 
-  await whaleMonitor.start();
-  await tokenDiscovery.start();
-  await gasPredictor.start();
+  // Wrap each service start with a timeout so a hung API call never blocks the whole server
+  const withTimeout = (promise, label, ms = 15000) => {
+    const timer = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} start() timed out after ${ms}ms`)), ms)
+    );
+    return Promise.race([promise, timer]);
+  };
+
+  await withTimeout(whaleMonitor.start(), 'WhaleMonitor').catch(err => {
+    logger.warn('WhaleMonitor failed to start, continuing without it', { error: err.message });
+    whaleMonitor = null;
+  });
+  await withTimeout(tokenDiscovery.start(), 'TokenDiscovery').catch(err => {
+    logger.warn('TokenDiscovery failed to start, continuing without it', { error: err.message });
+    tokenDiscovery = null;
+  });
+  await withTimeout(gasPredictor.start(), 'GasPredictor').catch(err => {
+    logger.warn('GasPredictor failed to start, continuing without it', { error: err.message });
+    gasPredictor = null;
+  });
 
   // Swap Executor — 用于自动化 swap 执行
   const swapExecutor = new SwapExecutor({
@@ -209,6 +228,7 @@ async function initializeServices() {
     apiKey: process.env.OKX_API_KEY,
     secretKey: process.env.OKX_SECRET_KEY,
     passphrase: process.env.OKX_PASSPHRASE,
+    chainId: process.env.X_LAYER_CHAIN_ID || '196',
     okLinkApiKey: process.env.OKLINK_API_KEY
   });
 

@@ -1,7 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { Fish, Filter, ArrowUpRight } from 'lucide-react';
+import { Fish, Filter, ArrowUpRight, TrendingUp, Shield } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useWebSocket } from '../contexts/WebSocketContext';
+
+// Module-level normalizers — defined once, not recreated on every effect run
+const normalizeSignalList = (item) => ({
+  tokenSymbol: item?.token?.symbol || item?.tokenSymbol || null,
+  tokenName: item?.token?.name || null,
+  tokenLogo: item?.token?.logo || null,
+  tokenAddress: item?.token?.tokenAddress || null,
+  side: 'BUY',
+  amountUsd: parseFloat(item?.amountUsd || 0),
+  walletInfo: item?.triggerWalletCount
+    ? `${item.triggerWalletCount} 钱包`
+    : null,
+  price: parseFloat(item?.price || 0),
+  timestamp: item?.timestamp ? Number(item.timestamp) : null,
+  txHash: null,
+});
+
+const normalizeTrackerTrade = (trade) => ({
+  tokenSymbol: trade?.tokenSymbol || null,
+  tokenName: null,
+  tokenLogo: null,
+  tokenAddress: trade?.tokenContractAddress || null,
+  side: trade?.tradeType === '1' ? 'BUY' : trade?.tradeType === '2' ? 'SELL' : '—',
+  amountUsd: 0,
+  quoteAmount: parseFloat(trade?.quoteTokenAmount || 0),
+  quoteSymbol: trade?.quoteTokenSymbol || null,
+  walletInfo: trade?.walletAddress
+    ? `${trade.walletAddress.slice(0, 6)}…${trade.walletAddress.slice(-4)}`
+    : null,
+  price: parseFloat(trade?.tokenPrice || 0),
+  timestamp: trade?.tradeTime ? Number(trade.tradeTime) : null,
+  txHash: trade?.txHash || null,
+  realizedPnlUsd: parseFloat(trade?.realizedPnlUsd || 0),
+});
 
 const WhaleMonitor = () => {
   const [whaleData, setWhaleData] = useState({ data: [], stats: {} });
@@ -11,8 +45,11 @@ const WhaleMonitor = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [minValue, setMinValue] = useState('');
   const [sortBy, setSortBy] = useState('NEWEST');
+  const [kolSignals, setKolSignals] = useState([]);
+  const [loadingSignals, setLoadingSignals] = useState(true);
   const { t } = useLanguage();
   const { lastMessage } = useWebSocket();
+
   const primaryTypeByFilter = {
     MEGA: 'MEGA_WHALE',
     LARGE: 'LARGE_WHALE',
@@ -40,6 +77,38 @@ const WhaleMonitor = () => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const fetchSignals = async () => {
+      try {
+        // 优先拉取聪明钱聚合信号列表，如无数据则回落到 tracker activities
+        const r = await fetch('/api/agentic/signal/list?chain=xlayer&walletType=1');
+        const j = await r.json();
+        const list = j?.data?.data || [];
+        let items = list.map(normalizeSignalList);
+
+        if (items.length === 0) {
+          const r2 = await fetch('/api/agentic/signal/activities?trackerType=smart_money&chain=xlayer&tradeType=0');
+          const j2 = await r2.json();
+          const trades = j2?.data?.data?.trades || [];
+          items = trades.map(normalizeTrackerTrade);
+        }
+
+        if (!cancelled) setKolSignals(items.slice(0, 12));
+      } catch (error) {
+        console.error('Failed to fetch smart money signals:', error);
+        if (!cancelled) setKolSignals([]);
+      } finally {
+        if (!cancelled) setLoadingSignals(false);
+      }
+    };
+
+    fetchSignals();
+    const interval = setInterval(fetchSignals, 60000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
+  useEffect(() => {
     if (lastMessage?.type !== 'whale_alert') return;
 
     setWhaleData(prev => {
@@ -59,11 +128,8 @@ const WhaleMonitor = () => {
     });
   }, [lastMessage]);
 
-  // 第一步：只保留主要类型（排除 SMALL_TRANSFER 等无关噪声）
   const primaryData = whaleData.data.filter(activity => primaryTypes.has(activity.type));
 
-  // 第二步：按 type 分类统计（用于 Stats 卡片，不受高级筛选影响）
-  // 第三步：应用高级筛选（关键词 + 最小金额 + 排序）=> baseData
   const baseData = primaryData.filter(activity => {
     const min = parseFloat(minValue);
     const activityValue = parseFloat(activity.valueUSD) || 0;
@@ -95,7 +161,6 @@ const WhaleMonitor = () => {
     return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
   });
 
-  // 第四步：按 type filter tab 二次过滤 => 最终展示数据
   const filteredData = baseData.filter((activity) => {
     if (filter === 'ALL') return true;
     const targetType = primaryTypeByFilter[filter];
@@ -104,12 +169,10 @@ const WhaleMonitor = () => {
 
   const getTypeColor = (type) => {
     switch (type) {
-      case 'MEGA_WHALE': return 'bg-red-500';
-      case 'LARGE_WHALE': return 'bg-orange-500';
-      case 'WHALE': return 'bg-yellow-500';
-      case 'EXCHANGE_DEPOSIT': return 'bg-slate-300';
-      case 'EXCHANGE_WITHDRAWAL': return 'bg-green-500';
-      default: return 'bg-gray-500';
+      case 'MEGA_WHALE': return 'bg-error';
+      case 'LARGE_WHALE': return 'bg-tertiary';
+      case 'WHALE': return 'bg-yellow-400';
+      default: return 'bg-outline';
     }
   };
 
@@ -139,7 +202,7 @@ const WhaleMonitor = () => {
     { key: 'WHALE', type: 'WHALE', label: t.typeWhale },
     { key: 'TRANSFER', type: 'LARGE_TRANSFER', label: t.typeLargeTransfer },
   ];
-  // Stats 卡片数量：基于全部主要类型数据，不受高级筛选（关键词/金额）影响
+
   const statCounts = statCards.reduce((acc, card) => {
     acc[card.type] = primaryData.filter((activity) => activity.type === card.type).length;
     return acc;
@@ -158,22 +221,104 @@ const WhaleMonitor = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-            <Fish className="text-gray-200" />
-            {t.whaleMonitorTitle}
+          <h1 className="text-4xl font-headline font-bold tracking-tight flex items-center gap-3">
+            <Fish className="text-outline" />
+            鲸鱼监控
           </h1>
-          <p className="text-gray-400 mt-1">{t.whaleMonitorSubtitle}</p>
+          <p className="text-outline mt-1">{t.whaleMonitorSubtitle}</p>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <p className="text-2xl font-bold text-white">{whaleData.stats?.total || 0}</p>
-            <p className="text-sm text-gray-400">{t.totalDetected}</p>
+        <div className="text-right">
+          <p className="text-3xl font-headline font-bold">{whaleData.stats?.total || 0}</p>
+          <p className="text-sm text-outline">{t.totalDetected}</p>
+        </div>
+      </header>
+
+      {/* Smart Money Signals Section */}
+      <div className="card-accent">
+        <div className="flex items-center gap-2 mb-6">
+          <TrendingUp className="text-primary" size={20} />
+          <h2 className="font-headline font-bold tracking-tight">{t.smartMoneySignals}</h2>
+          <span className="text-xs text-outline">{t.kolSignalsSubtitle}</span>
+        </div>
+        {loadingSignals ? (
+          <div className="flex items-center justify-center h-20">
+            <div className="spinner" />
           </div>
-        </div>
+        ) : kolSignals.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {kolSignals.map((signal, i) => {
+              const isBuy = signal.side === 'BUY';
+              const isSell = signal.side === 'SELL';
+              const priceStr = signal.price > 0
+                ? (signal.price < 0.01
+                    ? signal.price.toExponential(2)
+                    : signal.price.toLocaleString(undefined, { maximumFractionDigits: 6 }))
+                : '—';
+              const timeStr = signal.timestamp
+                ? new Date(signal.timestamp).toLocaleString(undefined, { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' })
+                : null;
+              return (
+                <div key={i} className="bg-surface-low p-4 rounded-lg hover:bg-surface transition-colors">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {signal.tokenLogo ? (
+                        <img
+                          src={signal.tokenLogo}
+                          alt=""
+                          className="w-6 h-6 rounded-full"
+                        />
+                      ) : (
+                        <Shield size={14} className="text-primary flex-shrink-0" />
+                      )}
+                      <span className="text-sm font-medium truncate" title={signal.tokenName || signal.tokenSymbol || ''}>
+                        {signal.tokenSymbol || (signal.tokenAddress ? `${signal.tokenAddress.slice(0,6)}…` : '—')}
+                      </span>
+                    </div>
+                    <span className={`badge text-xs ${isBuy ? 'badge-success' : isSell ? 'badge-error' : 'badge-primary'}`}>
+                      {signal.side}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-xs">
+                    {signal.amountUsd > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-outline">金额</span>
+                        <span className="text-success font-medium">
+                          {'$'}{signal.amountUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </span>
+                      </div>
+                    )}
+                    {signal.quoteSymbol && signal.quoteAmount > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-outline">数量</span>
+                        <span className="text-on-surface">{signal.quoteAmount.toFixed(4)} {signal.quoteSymbol}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between">
+                      <span className="text-outline">触发钱包</span>
+                      <span className="text-on-surface">{signal.walletInfo || '—'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-outline">价格</span>
+                      <span className="text-on-surface">${priceStr}</span>
+                    </div>
+                    {timeStr && (
+                      <div className="flex justify-between">
+                        <span className="text-outline">时间</span>
+                        <span className="text-outline">{timeStr}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-outline text-sm text-center py-4">{t.noSignals}</p>
+        )}
       </div>
 
       {/* Stats */}
@@ -183,36 +328,35 @@ const WhaleMonitor = () => {
             key={key}
             type="button"
             onClick={() => setFilter(key)}
-            className={`card p-4 text-left transition-all duration-300 ${
+            className={`card text-left transition-all ${
               filter === key
-                ? 'ring-2 ring-white/35 border-white/35 shadow-[0_18px_36px_rgba(15,23,42,0.18)]'
-                : 'hover:-translate-y-0.5'
+                ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-lowest'
+                : ''
             }`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 mb-2">
               <div className={`w-3 h-3 rounded-full ${getTypeColor(type)}`} />
-              <span className="text-sm text-gray-400">{label}</span>
+              <span className="text-sm text-outline">{label}</span>
             </div>
-            <p className="text-2xl font-bold text-white mt-2">{statCounts[type] || 0}</p>
+            <p className="text-2xl font-headline font-bold">{statCounts[type] || 0}</p>
           </button>
         ))}
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => setShowAdvancedFilters(prev => !prev)}
-          className={`relative inline-flex items-center justify-center w-11 h-11 rounded-2xl border transition-all duration-300 ${
+          className={`relative p-3 rounded-lg transition-all ${
             showAdvancedFilters || activeAdvancedFilterCount > 0
-              ? 'bg-white/20 text-white border-white/45 shadow-[0_14px_28px_rgba(0,0,0,0.26)]'
-              : 'bg-white/8 text-gray-300 border-white/15 hover:bg-white/14 hover:text-white'
+              ? 'bg-primary/15 text-primary'
+              : 'bg-surface text-outline hover:text-on-surface'
           }`}
-          title={t.advancedFilters}
         >
           <Filter size={18} />
           {activeAdvancedFilterCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-emerald-400 text-[#07111f] text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-success text-[#003733] text-[10px] font-bold rounded-full flex items-center justify-center">
               {activeAdvancedFilterCount}
             </span>
           )}
@@ -221,11 +365,7 @@ const WhaleMonitor = () => {
           <button
             key={f.key}
             onClick={() => setFilter(f.key)}
-            className={`px-5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-300 ${
-              filter === f.key
-                ? 'bg-white/20 text-white border border-white/40 shadow-[0_12px_26px_rgba(0,0,0,0.2)]'
-                : 'bg-white/8 text-gray-300 border border-white/15 hover:bg-white/14 hover:text-white'
-            }`}
+            className={`filter-chip ${filter === f.key ? 'active' : ''}`}
           >
             {f.label}
           </button>
@@ -234,17 +374,17 @@ const WhaleMonitor = () => {
 
       {showAdvancedFilters && (
         <div className="card">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div>
-              <h2 className="text-lg font-semibold text-white">{t.advancedFilters}</h2>
-              <p className="text-sm text-gray-400">
+              <h2 className="font-headline font-bold tracking-tight">{t.advancedFilters}</h2>
+              <p className="text-sm text-outline">
                 {t.activeFilters}: {activeAdvancedFilterCount}
               </p>
             </div>
             <button
               type="button"
               onClick={resetAdvancedFilters}
-              className="px-4 py-2 liquid-chip text-gray-100"
+              className="btn-secondary"
             >
               {t.resetFilters}
             </button>
@@ -252,34 +392,34 @@ const WhaleMonitor = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm text-gray-400 mb-2">{t.filterKeyword}</label>
+              <label className="block text-sm text-outline mb-2">{t.filterKeyword}</label>
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder={t.filterKeywordPlaceholder}
-                className="w-full liquid-input px-4 py-3 placeholder-gray-500"
+                className="w-full input-full"
               />
             </div>
 
             <div>
-              <label className="block text-sm text-gray-400 mb-2">{t.filterMinValue}</label>
+              <label className="block text-sm text-outline mb-2">{t.filterMinValue}</label>
               <input
                 type="number"
                 min="0"
                 value={minValue}
                 onChange={(event) => setMinValue(event.target.value)}
                 placeholder="10000"
-                className="w-full liquid-input px-4 py-3 placeholder-gray-500"
+                className="w-full input-full"
               />
             </div>
 
             <div>
-              <label className="block text-sm text-gray-400 mb-2">{t.filterSort}</label>
+              <label className="block text-sm text-outline mb-2">{t.filterSort}</label>
               <select
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
-                className="w-full liquid-input px-4 py-3"
+                className="w-full input-full"
               >
                 <option value="NEWEST">{t.sortNewest}</option>
                 <option value="LARGEST">{t.sortLargest}</option>
@@ -292,58 +432,55 @@ const WhaleMonitor = () => {
       {/* Activity List */}
       <div className="card">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-semibold text-white">{t.tradeActivity}</h2>
-          <span className="token-record-count text-sm text-gray-400">{t.showRecords(filteredData.length)}</span>
+          <h2 className="font-headline font-bold tracking-tight">{t.tradeActivity}</h2>
+          <span className="text-sm text-outline">显示 {filteredData.length} 条记录</span>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white/80" />
+            <div className="spinner" />
           </div>
         ) : filteredData.length > 0 ? (
           <div className="space-y-3">
             {filteredData.map((activity, index) => (
-              <div 
-                key={index}
-                className="flex items-center justify-between p-4 bg-gray-700/30 rounded-lg hover:bg-gray-700/50 transition-colors"
-              >
+              <div key={index} className="flex items-center justify-between p-4 bg-surface-low rounded-lg hover:bg-surface transition-colors">
                 <div className="flex items-center gap-4">
                   <div className={`w-3 h-3 rounded-full ${getTypeColor(activity.type)}`} />
                   
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-white">
+                      <span className="font-medium text-on-surface">
                         {activity.amount} {activity.token}
                       </span>
-                      <span className={`badge ${
-                        activity.type === 'MEGA_WHALE' ? 'badge-danger' :
+                      <span className={`badge text-xs ${
+                        activity.type === 'MEGA_WHALE' ? 'badge-error' :
                         activity.type === 'LARGE_WHALE' ? 'badge-warning' :
-                        'badge-info'
+                        'badge-primary'
                       }`}>
                         {getTypeLabel(activity.type)}
                       </span>
                     </div>
                     
-                    <div className="flex items-center gap-4 mt-1 text-sm text-gray-400">
+                    <div className="flex items-center gap-3 mt-1 text-sm text-outline">
                       <span>{t.from}: {activity.from.slice(0, 8)}...{activity.from.slice(-6)}</span>
-                      <ArrowRightIcon />
+                      <span>→</span>
                       <span>{t.to}: {activity.to.slice(0, 8)}...{activity.to.slice(-6)}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="token-side-meta text-right">
-                  <p className="text-lg font-bold text-green-400">
+                <div className="text-right">
+                  <p className="text-lg font-headline font-bold text-success">
                     ${parseFloat(activity.valueUSD).toLocaleString()}
                   </p>
-                  <p className="token-side-stats text-sm text-gray-500">
+                  <p className="text-sm text-outline">
                     {new Date(activity.timestamp).toLocaleString()}
                   </p>
                   <a 
                     href={`https://www.oklink.com/x-layer/tx/${activity.txHash}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="token-action-link text-xs text-gray-200/80 hover:text-white flex items-center justify-end gap-1 mt-1"
+                    className="text-xs text-primary hover:underline flex items-center justify-end gap-1 mt-1"
                   >
                     {t.viewTx} <ArrowUpRight size={12} />
                   </a>
@@ -353,19 +490,13 @@ const WhaleMonitor = () => {
           </div>
         ) : (
           <div className="text-center py-16">
-            <Fish size={48} className="text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-400">{t.noWhaleActivity}</p>
+            <Fish size={48} className="text-outline mx-auto mb-4" />
+            <p className="text-outline">{t.noWhaleActivity}</p>
           </div>
         )}
       </div>
     </div>
   );
 };
-
-const ArrowRightIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M5 12h14M12 5l7 7-7 7" />
-  </svg>
-);
 
 export default WhaleMonitor;

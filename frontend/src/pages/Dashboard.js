@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  TrendingUp, 
-  TrendingDown, 
   Activity, 
-  AlertTriangle,
   Zap,
-  DollarSign
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
+  Flame,
+  AlertTriangle,
+  Brain
 } from 'lucide-react';
 import { useWebSocket } from '../contexts/WebSocketContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -23,6 +25,8 @@ const Dashboard = () => {
   const { theme } = useTheme();
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [hotTokens, setHotTokens] = useState([]);
+  const [loadingHot, setLoadingHot] = useState(true);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -39,6 +43,24 @@ const Dashboard = () => {
 
     fetchDashboardData();
     const interval = setInterval(fetchDashboardData, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const fetchHot = async () => {
+      try {
+        const res = await fetch('/api/agentic/token/hot?chain=xlayer&rankingType=4');
+        const data = await res.json();
+        const tokens = (data?.data?.data || []).slice(0, 6);
+        setHotTokens(tokens);
+      } catch (e) {
+        console.error('Hot tokens fetch failed', e);
+      } finally {
+        setLoadingHot(false);
+      }
+    };
+    fetchHot();
+    const interval = setInterval(fetchHot, 120000);
     return () => clearInterval(interval);
   }, []);
 
@@ -67,31 +89,19 @@ const Dashboard = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white/80" />
+        <div className="spinner" />
       </div>
     );
   }
 
   const { whale, tokens, gas, ai } = dashboardData || {};
-  const chartPalette = theme === 'light'
-    ? {
-        grid: 'rgba(100, 116, 139, 0.3)',
-        axis: '#475569',
-        line: '#2563EB',
-        dot: '#1D4ED8',
-        tooltipBg: 'rgba(255,255,255,0.96)',
-        tooltipBorder: 'rgba(148,163,184,0.6)',
-        tooltipText: '#0f172a'
-      }
-    : {
-        grid: 'rgba(148, 163, 184, 0.2)',
-        axis: '#94A3B8',
-        line: '#60A5FA',
-        dot: '#93C5FD',
-        tooltipBg: 'rgba(15,23,42,0.92)',
-        tooltipBorder: 'rgba(148,163,184,0.35)',
-        tooltipText: '#E2E8F0'
-      };
+
+  const chartColors = {
+    grid: theme === 'light' ? 'rgba(100, 116, 139, 0.2)' : 'rgba(148, 163, 184, 0.15)',
+    axis: theme === 'light' ? '#64748b' : '#94A3B8',
+    line: theme === 'light' ? '#3b82f6' : '#6FEEE1',
+    dot: theme === 'light' ? '#1d4ed8' : '#4FD1C5',
+  };
 
   const gasChartData = (gas?.history || [])
     .filter(item => item && item.timestamp && typeof item.price === 'number' && Number.isFinite(item.price))
@@ -101,17 +111,90 @@ const Dashboard = () => {
     }));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-white">{t.dashboardTitle}</h1>
-          <p className="text-gray-400 mt-1">{t.dashboardSubtitle}</p>
+    <div className="space-y-8">
+      {/* Hero Section - No outer frame */}
+      <div className="flex flex-col lg:flex-row items-center gap-12 py-8">
+        {/* Left: Text Content - More Spacious */}
+        <div className="flex-1 space-y-8">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            <span className="text-xs font-medium text-primary uppercase tracking-wider">X Layer 生态核心工具</span>
+          </div>
+          
+          <h1 className="text-5xl lg:text-6xl font-headline font-extrabold tracking-tight leading-tight">
+            <span className="text-on-surface block mb-4">XAgent</span>
+            <span className="text-primary">智能链上分析平台</span>
+          </h1>
+          
+          <p className="text-lg text-on-surface/70 max-w-lg leading-relaxed">
+            面向 X Layer 的 AI 驱动型 Web3 仪表板，实时追踪链上动态、洞察聪明钱动向、智能预测 Gas 费用、安全扫描合约风险、一键兑换代币。
+          </p>
+          
+          <div className="flex flex-wrap gap-4 pt-4">
+            <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-surface-container-low">
+              <Activity className="text-primary" size={18} />
+              <span className="text-sm text-on-surface">鲸鱼追踪</span>
+            </div>
+            <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-surface-container-low">
+              <Zap className="text-primary" size={18} />
+              <span className="text-sm text-on-surface">代币发现</span>
+            </div>
+            <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-surface-container-low">
+              <DollarSign className="text-primary" size={18} />
+              <span className="text-sm text-on-surface">Gas 预测</span>
+            </div>
+            <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-surface-container-low">
+              <Brain className="text-primary" size={18} />
+              <span className="text-sm text-on-surface">AI 安全扫描</span>
+            </div>
+          </div>
+        </div>
+        
+        {/* Right: Image - Positioned right, seamless blend */}
+        <div className="flex-1 flex justify-end">
+          <div className="relative w-full max-w-lg -ml-80">
+            {/* Gradient mask for seamless blend */}
+            <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-[#0A0E14] to-transparent z-10 pointer-events-none" />
+            <div className="absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#0A0E14] to-transparent z-10 pointer-events-none" />
+            <div className="absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-[#0A0E14] to-transparent z-10 pointer-events-none" />
+            <div className="absolute bottom-0 inset-x-0 h-16 bg-gradient-to-t from-[#0A0E14] to-transparent z-10 pointer-events-none" />
+            
+            <div className="relative w-full aspect-square overflow-hidden">
+              <img 
+                src="/hero-image.png" 
+                alt="XAgent Dashboard Preview"
+                className="w-full h-full object-cover object-center"
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  e.target.nextSibling.style.display = 'flex';
+                }}
+              />
+              <div className="hidden absolute inset-0 items-center justify-center bg-surface-container">
+                <div className="text-center space-y-3">
+                  <div className="w-16 h-16 mx-auto rounded-xl bg-primary/10 flex items-center justify-center">
+                    <span className="text-3xl font-bold text-primary">X</span>
+                  </div>
+                  <p className="text-sm text-outline">上传产品图片</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* Header */}
+      <header className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="pulse-dot" />
+          <span className="text-xs font-medium text-primary uppercase tracking-widest">实时智能网络</span>
+        </div>
+        <h1 className="text-5xl font-headline font-extrabold tracking-tight">
+          X LAYER <span className="font-light text-outline-variant">智控台</span>
+        </h1>
+      </header>
+
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title={t.whaleActivity}
           value={whale?.stats?.total || 0}
@@ -119,9 +202,7 @@ const Dashboard = () => {
           icon={Activity}
           trend="up"
           trendValue="+12%"
-          color="blue"
           onClick={() => navigate('/whale')}
-          clickLabel={t.clickToView}
         />
         <StatCard
           title={t.newTokens}
@@ -130,9 +211,7 @@ const Dashboard = () => {
           icon={Zap}
           trend="up"
           trendValue="+5"
-          color="purple"
           onClick={() => navigate('/tokens')}
-          clickLabel={t.clickToView}
         />
         <StatCard
           title={t.gasPrice}
@@ -141,9 +220,7 @@ const Dashboard = () => {
           icon={DollarSign}
           trend={gas?.current?.trend === 'DECREASING' ? 'down' : 'up'}
           trendValue={gas?.current?.recommendation || 'WAIT'}
-          color="green"
           onClick={() => navigate('/gas')}
-          clickLabel={t.clickToView}
         />
         <StatCard
           title={t.aiAnalysis}
@@ -152,60 +229,51 @@ const Dashboard = () => {
           icon={AlertTriangle}
           trend="neutral"
           trendValue={t.running}
-          color="orange"
           onClick={() => navigate('/analysis')}
-          clickLabel={t.clickToView}
         />
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Gas Price Chart */}
         <div className="card">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-white">{t.gasPriceTrend}</h2>
-            <span className="badge badge-info">{t.realtime}</span>
+            <h2 className="font-headline font-bold tracking-tight">Gas 架构</h2>
+            <span className="badge badge-primary">24H</span>
           </div>
           <div className="h-64">
             {gasChartData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={gasChartData}>
-                  <CartesianGrid strokeDasharray="4 4" stroke={chartPalette.grid} />
-                  <XAxis dataKey="time" stroke={chartPalette.axis} />
+                  <CartesianGrid strokeDasharray="4 4" stroke={chartColors.grid} />
+                  <XAxis dataKey="time" stroke={chartColors.axis} fontSize={12} />
                   <YAxis
-                    stroke={chartPalette.axis}
-                    domain={[
-                      0,
-                      (dataMax) => {
-                        const safeMax = Number.isFinite(dataMax) ? dataMax : 1;
-                        if (safeMax <= 1) return 1;
-                        return Math.ceil(safeMax * 1.15 * 10) / 10;
-                      }
-                    ]}
+                    stroke={chartColors.axis}
+                    fontSize={12}
+                    domain={[0, (dataMax) => Math.ceil((Number.isFinite(dataMax) ? dataMax : 1) * 1.15)]}
                   />
                   <Tooltip 
                     contentStyle={{ 
-                      backgroundColor: chartPalette.tooltipBg, 
-                      border: `1px solid ${chartPalette.tooltipBorder}`,
+                      backgroundColor: 'var(--surface-container-highest)',
+                      border: '1px solid var(--outline-variant)',
                       borderRadius: '8px'
                     }}
-                    labelStyle={{ color: chartPalette.tooltipText }}
-                    itemStyle={{ color: chartPalette.tooltipText }}
-                    formatter={(value) => [`${Number(value).toFixed(2)} Gwei`, t.gasPrice]}
+                    labelStyle={{ color: 'var(--on-surface)' }}
+                    itemStyle={{ color: chartColors.line }}
                   />
                   <Line 
                     type="monotone" 
                     dataKey="price" 
-                    stroke={chartPalette.line}
-                    strokeWidth={2.8}
-                    dot={{ fill: chartPalette.dot, r: 2.8 }}
-                    activeDot={{ r: 6, fill: chartPalette.dot }}
+                    stroke={chartColors.line}
+                    strokeWidth={2.5}
+                    dot={{ fill: chartColors.dot, r: 3 }}
+                    activeDot={{ r: 6, fill: chartColors.dot }}
                   />
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/10">
-                <p className="text-sm text-gray-400">{t.noGasData}</p>
+              <div className="h-full flex items-center justify-center rounded-lg border border-dashed border-outline-variant">
+                <p className="text-outline">{t.noGasData}</p>
               </div>
             )}
           </div>
@@ -214,107 +282,153 @@ const Dashboard = () => {
         {/* Recent Whale Activity */}
         <div className="card">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-white">{t.recentWhaleActivity}</h2>
-            <span className="badge badge-warning">{t.highValue}</span>
+            <h2 className="font-headline font-bold tracking-tight">最新鲸鱼活动</h2>
+            <span className="badge badge-warning">高价值</span>
           </div>
           <div className="space-y-3">
             {whale?.recent?.length > 0 ? (
               whale.recent.slice(0, 5).map((activity, index) => (
-                <div 
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-gray-700/50 rounded-lg"
-                >
+                <div key={index} className="flex items-center justify-between p-3 bg-surface-low rounded-lg">
                   <div className="flex items-center gap-3">
-                    <div className={`w-2 h-2 rounded-full ${
-                      activity.type === 'MEGA_WHALE' ? 'bg-red-500' :
-                      activity.type === 'LARGE_WHALE' ? 'bg-orange-500' :
-                      'bg-yellow-500'
+                    <span className={`w-2 h-2 rounded-full ${
+                      activity.type === 'MEGA_WHALE' ? 'bg-error' :
+                      activity.type === 'LARGE_WHALE' ? 'bg-tertiary' :
+                      'bg-yellow-400'
                     }`} />
                     <div>
-                      <p className="text-sm font-medium text-white">
+                      <p className="text-sm font-medium text-on-surface">
                         {activity.amount} {activity.token}
                       </p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-outline">
                         {activity.from.slice(0, 6)}... → {activity.to.slice(0, 6)}...
                       </p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-medium text-green-400">
+                    <p className="text-sm font-medium text-success">
                       ${parseFloat(activity.valueUSD).toLocaleString()}
                     </p>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-outline">
                       {new Date(activity.timestamp).toLocaleTimeString()}
                     </p>
                   </div>
                 </div>
               ))
             ) : (
-              <p className="text-gray-400 text-center py-8">{t.noWhaleData}</p>
+              <p className="text-outline text-center py-8">{t.noWhaleData}</p>
             )}
           </div>
+        </div>
+
+        {/* Hot Tokens */}
+        <div className="card">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-2">
+              <Flame className="text-tertiary" size={20} />
+              <h2 className="font-headline font-bold tracking-tight">{t.hotTokens || 'Hot Tokens'}</h2>
+            </div>
+            <span className="badge badge-primary">Trending</span>
+          </div>
+          {loadingHot ? (
+            <div className="flex items-center justify-center h-20">
+              <div className="spinner" />
+            </div>
+          ) : hotTokens.length > 0 ? (
+            <div className="space-y-3">
+              {hotTokens.map((token, i) => {
+                const change = parseFloat(token.change || 0);
+                const isUp = change >= 0;
+                return (
+                  <div key={i} className="flex items-center justify-between p-3 bg-surface-low rounded-lg hover:bg-surface-high transition-colors">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center text-xs font-bold text-white">
+                        {(token.tokenSymbol || '??').slice(0, 2).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-on-surface">{token.tokenSymbol || '?'}</p>
+                        <p className="text-xs text-outline">${parseFloat(token.price || 0).toLocaleString(undefined, { maximumFractionDigits: 6 })}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-sm font-medium ${isUp ? 'text-success' : 'text-error'}`}>
+                        {isUp ? '+' : ''}{token.change || '0'}%
+                      </p>
+                      <p className="text-xs text-outline">
+                        Vol: ${parseFloat(token.volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-outline text-center py-6">{t.noTokenData || 'No data'}</p>
+          )}
+          <button
+            onClick={() => navigate('/tokens')}
+            className="w-full mt-4 py-2 bg-surface-low text-outline rounded-lg text-sm hover:bg-surface-high transition-colors"
+          >
+            查看更多 →
+          </button>
         </div>
 
         {/* New Tokens */}
         <div className="card">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-white">{t.newDiscoveredTokens}</h2>
-            <span className="badge badge-success">{t.newBadge}</span>
+            <h2 className="font-headline font-bold tracking-tight">{t.newDiscoveredTokens}</h2>
+            <span className="badge badge-success">NEW</span>
           </div>
           <div className="space-y-3">
             {tokens?.recent?.length > 0 ? (
               tokens.recent.slice(0, 5).map((token, index) => (
-                <div 
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-gray-700/50 rounded-lg"
-                >
+                <div key={index} className="flex items-center justify-between p-3 bg-surface-low rounded-lg">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-xs font-bold">
+                    <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-xs font-bold">
                       {token.symbol?.slice(0, 2) || '??'}
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-white">{token.name}</p>
-                      <p className="text-xs text-gray-400">{token.symbol}</p>
+                      <p className="text-sm font-medium text-on-surface">{token.name}</p>
+                      <p className="text-xs text-outline">{token.symbol}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className={`badge ${
-                      token.riskLevel === 'HIGH' ? 'badge-danger' :
+                    <span className={`badge text-xs ${
+                      token.riskLevel === 'HIGH' ? 'badge-error' :
                       token.riskLevel === 'MEDIUM' ? 'badge-warning' :
                       'badge-success'
                     }`}>
                       {token.riskLevel}
                     </span>
                     {token.isPotentialGem && (
-                      <span className="badge badge-success ml-2">💎</span>
+                      <span className="badge badge-success ml-1 text-xs">💎</span>
                     )}
                   </div>
                 </div>
               ))
             ) : (
-              <p className="text-gray-400 text-center py-8">{t.noTokenData}</p>
+              <p className="text-outline text-center py-8">{t.noTokenData}</p>
             )}
           </div>
         </div>
 
         {/* AI Analysis Summary */}
-        <div className="card">
+        <div className="card lg:col-span-2">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold text-white">{t.aiAnalysisSummary}</h2>
-            <span className="badge badge-info">AI</span>
+            <h2 className="font-headline font-bold tracking-tight">AI 智能洞察</h2>
+            <span className="badge badge-primary">AI</span>
           </div>
           {ai?.recent?.length > 0 ? (
             <div className="space-y-4">
               {ai.recent.slice(0, 1).map((analysis, index) => (
                 <div key={index}>
-                  <p className="text-gray-300 mb-4">{analysis.analysis?.summary || t.noSummary}</p>
+                  <p className="text-on-surface/80 mb-4">{analysis.analysis?.summary || t.noSummary}</p>
                   
                   {analysis.analysis?.alerts?.length > 0 && (
                     <div className="mb-4">
-                      <h4 className="text-sm font-medium text-gray-400 mb-2">{t.alerts}</h4>
-                      <ul className="space-y-1">
+                      <h4 className="text-xs font-medium text-outline uppercase tracking-wider mb-2">告警</h4>
+                      <ul className="space-y-2">
                         {analysis.analysis.alerts.slice(0, 3).map((alert, i) => (
-                          <li key={i} className="text-sm text-yellow-400 flex items-center gap-2">
+                          <li key={i} className="flex items-center gap-2 text-sm text-tertiary">
                             <AlertTriangle size={14} />
                             {alert}
                           </li>
@@ -325,10 +439,13 @@ const Dashboard = () => {
                   
                   {analysis.analysis?.recommendations?.length > 0 && (
                     <div>
-                      <h4 className="text-sm font-medium text-gray-400 mb-2">{t.recommendations}</h4>
-                      <ul className="space-y-1">
+                      <h4 className="text-xs font-medium text-outline uppercase tracking-wider mb-2">建议</h4>
+                      <ul className="space-y-2">
                         {analysis.analysis.recommendations.slice(0, 3).map((rec, i) => (
-                          <li key={i} className="text-sm text-gray-200">• {rec}</li>
+                          <li key={i} className="text-sm text-on-surface flex items-start gap-2">
+                            <TrendingUp size={14} className="text-primary mt-0.5" />
+                            {rec}
+                          </li>
                         ))}
                       </ul>
                     </div>
@@ -337,7 +454,7 @@ const Dashboard = () => {
               ))}
             </div>
           ) : (
-            <p className="text-gray-400 text-center py-8">{t.noAiData}</p>
+            <p className="text-outline text-center py-8">{t.noAiData}</p>
           )}
         </div>
       </div>
@@ -424,45 +541,23 @@ function applyAnalysisUpdate(prev, record) {
 }
 
 // Stat Card Component
-const StatCard = ({ title, value, subtitle, icon: Icon, trend, trendValue, color, onClick, clickLabel }) => {
-  const colorClasses = {
-    blue: 'from-slate-200 to-slate-400',
-    purple: 'from-zinc-200 to-zinc-400',
-    green: 'from-slate-200 to-slate-400',
-    orange: 'from-slate-200 to-slate-400',
-  };
-
+const StatCard = ({ title, value, subtitle, icon: Icon, trend, trendValue, onClick }) => {
   return (
     <div
-      className={`card ${onClick ? 'card-hover cursor-pointer' : ''}`}
+      className={`stat-card ${onClick ? 'cursor-pointer' : ''}`}
       onClick={onClick}
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-gray-400 text-sm">{title}</p>
-          <p className="text-2xl font-bold text-white mt-1">{value}</p>
-          <p className="text-xs text-gray-500 mt-1">{subtitle}</p>
-        </div>
-        <div className={`p-3 rounded-xl bg-gradient-to-br ${colorClasses[color]} shadow-[0_10px_24px_rgba(0,0,0,0.2)]`}>
-          <Icon size={24} className="text-[#11131a]" />
-        </div>
+      <div className="stat-icon">
+        <Icon className="text-primary" size={24} />
       </div>
-      <div className="flex items-center gap-2 mt-4">
-        {trend === 'up' ? (
-          <TrendingUp size={16} className="text-green-400" />
-        ) : trend === 'down' ? (
-          <TrendingDown size={16} className="text-red-400" />
-        ) : null}
-        <span className={`text-sm ${
-          trend === 'up' ? 'text-green-400' :
-          trend === 'down' ? 'text-red-400' :
-          'text-gray-400'
-        }`}>
+      <p className="stat-label">{title}</p>
+      <p className="stat-value text-on-surface">{value}</p>
+      <p className="text-xs text-outline mt-1">{subtitle}</p>
+      <div className="mt-4">
+        <span className={`stat-trend ${trend}`}>
+          {trend === 'up' ? <TrendingUp size={14} /> : trend === 'down' ? <TrendingDown size={14} /> : null}
           {trendValue}
         </span>
-        {onClick && (
-          <span className="ml-auto text-xs text-gray-500">{clickLabel}</span>
-        )}
       </div>
     </div>
   );

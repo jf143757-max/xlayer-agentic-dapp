@@ -9,6 +9,7 @@ import WhaleMonitor from './pages/WhaleMonitor';
 import TokenDiscovery from './pages/TokenDiscovery';
 import GasPrediction from './pages/GasPrediction';
 import AIAnalysis from './pages/AIAnalysis';
+import Swap from './pages/Swap';
 import Settings from './pages/Settings';
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
                 <Route path="/tokens" element={<TokenDiscovery />} />
                 <Route path="/gas" element={<GasPrediction />} />
                 <Route path="/analysis" element={<AIAnalysis />} />
+                <Route path="/swap" element={<Swap />} />
                 <Route path="/settings" element={<Settings />} />
               </Routes>
             </Layout>
